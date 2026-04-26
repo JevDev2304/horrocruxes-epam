@@ -1,0 +1,267 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "HORROCRUXES",
+    "description": "Multi-agent RAG system for answering complex questions about the 7 Harry Potter books. Uses LangGraph + Gemini + Pinecone with automatic exhaustive search mode for completeness-critical queries.",
+    "version": "1.0.0"
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "summary": "Health check",
+        "operationId": "health_health_get",
+        "responses": {
+          "200": {
+            "description": "Service is up",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "status": { "type": "string" },
+                    "service": { "type": "string" }
+                  }
+                },
+                "example": {
+                  "status": "ok",
+                  "service": "horrocruxes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/query": {
+      "post": {
+        "summary": "Answer a Harry Potter query",
+        "description": "Accepts a natural language question about the Harry Potter series. The system automatically selects which of the 7 books to search, retrieves relevant passages, and synthesizes a cited answer.\n\nFor queries requiring complete enumeration (all spells, all horcruxes, most used, etc.), the system activates exhaustive search mode: it generates writing pattern phrases specific to J.K. Rowling's style and scans all relevant passages before counting and ranking.",
+        "operationId": "handle_query_query_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QueryRequest"
+              },
+              "examples": {
+                "simple": {
+                  "summary": "Simple factual query",
+                  "value": {
+                    "query": "What did Harry use to sneak around Hogwarts at night?"
+                  }
+                },
+                "exhaustive": {
+                  "summary": "Exhaustive enumeration query",
+                  "value": {
+                    "query": "What are all the spells Hermione uses in Prisoner of Azkaban? Which one does she use most often throughout the series?"
+                  }
+                },
+                "multi_book": {
+                  "summary": "Multi-book comparison",
+                  "value": {
+                    "query": "Compare the evolution of Snape and Draco Malfoy throughout the saga. At what key moments do their paths diverge from Voldemort's?"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful answer with citations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueryResponse"
+                },
+                "example": {
+                  "query": "What did Harry use to sneak around Hogwarts at night?",
+                  "answer": "Harry primarily used two items to sneak around Hogwarts at night: his father's Invisibility Cloak and the Marauder's Map. The Invisibility Cloak allowed him to become completely unseen (PS Ch. THE MIRROR OF ERISED). Starting in his third year, he also used the Marauder's Map, a magical document that revealed the real-time location of everyone within the castle (PoA Ch. GRIM DEFEAT).",
+                  "books_consulted": [1, 2, 3, 4, 5],
+                  "citations": [
+                    "PS Ch. THE MIRROR OF ERISED",
+                    "PS Ch. THE MAN WITH TWO FACES",
+                    "PoA Ch. GRIM DEFEAT",
+                    "GoF Ch. THE EGG AND THE EYE"
+                  ],
+                  "partial_answers": [
+                    {
+                      "book_id": 1,
+                      "book_title": "Harry Potter and the Philosopher's Stone",
+                      "short": "PS",
+                      "answer": "Harry received an Invisibility Cloak as a Christmas gift in his first year...",
+                      "citations": ["PS Ch. THE MIRROR OF ERISED", "PS Ch. THE MAN WITH TWO FACES"]
+                    },
+                    {
+                      "book_id": 3,
+                      "book_title": "Harry Potter and the Prisoner of Azkaban",
+                      "short": "PoA",
+                      "answer": "Harry obtained the Marauder's Map from Fred and George Weasley...",
+                      "citations": ["PoA Ch. GRIM DEFEAT", "PoA Ch. THE QUIDDITCH FINAL"]
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty query",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPValidationError" },
+                "example": { "detail": "Query cannot be empty." }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation error",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPValidationError" }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error (LLM or vector store failure)",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/HTTPValidationError" },
+                "example": { "detail": "Error message from the system" }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "QueryRequest": {
+        "type": "object",
+        "required": ["query"],
+        "title": "QueryRequest",
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "Query",
+            "description": "Natural language question about the Harry Potter series.",
+            "minLength": 1,
+            "example": "What are all of Voldemort's Horcruxes and how was each one destroyed?"
+          }
+        }
+      },
+      "QueryResponse": {
+        "type": "object",
+        "required": ["query", "answer", "books_consulted", "citations", "partial_answers"],
+        "title": "QueryResponse",
+        "properties": {
+          "query": {
+            "type": "string",
+            "title": "Query",
+            "description": "The original query echoed back."
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer",
+            "description": "Final synthesized answer with inline citations in the format (BookShort Ch. CHAPTER_NAME)."
+          },
+          "books_consulted": {
+            "type": "array",
+            "title": "Books Consulted",
+            "description": "IDs of the books that were searched (1=PS, 2=CoS, 3=PoA, 4=GoF, 5=OotP, 6=HBP, 7=DH).",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7
+            }
+          },
+          "citations": {
+            "type": "array",
+            "title": "Citations",
+            "description": "All source citations in the format 'BookShort Ch. CHAPTER_NAME', ordered by book.",
+            "items": { "type": "string" }
+          },
+          "partial_answers": {
+            "type": "array",
+            "title": "Partial Answers",
+            "description": "Per-book intermediate answers from each book agent.",
+            "items": { "$ref": "#/components/schemas/PartialAnswerResponse" }
+          }
+        }
+      },
+      "PartialAnswerResponse": {
+        "type": "object",
+        "required": ["book_id", "book_title", "short", "answer", "citations"],
+        "title": "PartialAnswerResponse",
+        "properties": {
+          "book_id": {
+            "type": "integer",
+            "title": "Book Id",
+            "minimum": 1,
+            "maximum": 7
+          },
+          "book_title": {
+            "type": "string",
+            "title": "Book Title",
+            "example": "Harry Potter and the Prisoner of Azkaban"
+          },
+          "short": {
+            "type": "string",
+            "title": "Short",
+            "description": "Book abbreviation used in citations.",
+            "example": "PoA"
+          },
+          "answer": {
+            "type": "string",
+            "title": "Answer",
+            "description": "Partial answer extracted from this specific book."
+          },
+          "citations": {
+            "type": "array",
+            "title": "Citations",
+            "items": { "type": "string" },
+            "example": ["PoA Ch. PRONGS", "PoA Ch. THE QUIDDITCH FINAL"]
+          }
+        }
+      },
+      "HTTPValidationError": {
+        "type": "object",
+        "title": "HTTPValidationError",
+        "properties": {
+          "detail": {
+            "anyOf": [
+              { "type": "string" },
+              {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/ValidationError" }
+              }
+            ],
+            "title": "Detail"
+          }
+        }
+      },
+      "ValidationError": {
+        "type": "object",
+        "required": ["loc", "msg", "type"],
+        "title": "ValidationError",
+        "properties": {
+          "loc": {
+            "type": "array",
+            "title": "Location",
+            "items": {
+              "anyOf": [
+                { "type": "string" },
+                { "type": "integer" }
+              ]
+            }
+          },
+          "msg": { "type": "string", "title": "Message" },
+          "type": { "type": "string", "title": "Error Type" },
+          "input": { "title": "Input" },
+          "ctx": { "type": "object", "title": "Context" }
+        }
+      }
+    }
+  }
+}
