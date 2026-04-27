@@ -1,0 +1,66 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: HORROCRUXES — Multi-agent Harry Potter RAG system
+
+# ── SAM parameters (passed at deploy time) ────────────────────────────────────
+Parameters:
+  GeminiApiKey:
+    Type: String
+    NoEcho: true
+    Description: Google Gemini API key
+  PineconeApiKey:
+    Type: String
+    NoEcho: true
+    Description: Pinecone API key
+
+# ── Defaults shared across all functions ──────────────────────────────────────
+Globals:
+  Function:
+    Runtime: python3.10
+    Timeout: 300          # 5 min — LLM + RAG calls can be slow
+    MemorySize: 1024      # MB — langgraph + pinecone client needs headroom
+    Environment:
+      Variables:
+        BOOK_AGENT_MODEL:    gemini-2.5-flash
+        ORCHESTRATOR_MODEL:  gemini-2.5-pro
+        S3_BUCKET:           harry-potter-books-epam
+        S3_PREFIX:           ""
+        PINECONE_INDEX:      harry-potter-books
+        PINECONE_NAMESPACE:  hp-books
+
+# ── Resources ─────────────────────────────────────────────────────────────────
+Resources:
+
+  HorrocruxesFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: .
+      Handler: adapters.api.lambda_handler.handler
+      Description: HORROCRUXES multi-agent RAG — FastAPI via Mangum
+      Environment:
+        Variables:
+          GEMINI_API_KEY:   !Ref GeminiApiKey
+          PINECONE_API_KEY: !Ref PineconeApiKey
+      Policies:
+        - S3ReadPolicy:
+            BucketName: harry-potter-books-epam
+      Events:
+        ApiRoot:
+          Type: HttpApi
+          Properties:
+            Path: /
+            Method: ANY
+        ApiProxy:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: ANY
+
+# ── Outputs ───────────────────────────────────────────────────────────────────
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  FunctionArn:
+    Description: Lambda Function ARN
+    Value: !GetAtt HorrocruxesFunction.Arn

@@ -1,6 +1,6 @@
 from domain.models import QueryResult
-from domain.ports import LLMPort, VectorStorePort, ContextStorePort, QueryHandlerPort
-from agents.graph import build_graph
+from domain.ports import QueryHandlerPort
+from application.agents.graph import GraphPort
 
 
 class QueryUseCase(QueryHandlerPort):
@@ -9,13 +9,8 @@ class QueryUseCase(QueryHandlerPort):
     Driving adapters (FastAPI, Lambda, CLI) call this; it never calls them back.
     """
 
-    def __init__(
-        self,
-        llm: LLMPort,
-        rag: VectorStorePort,
-        context_store: ContextStorePort,
-    ) -> None:
-        self._graph = build_graph(llm, rag, context_store)
+    def __init__(self, graph: GraphPort) -> None:
+        self._graph = graph
 
     def handle(self, query: str) -> QueryResult:
         initial_state = {
@@ -32,7 +27,7 @@ class QueryUseCase(QueryHandlerPort):
             "citations": [],
         }
 
-        final_state = self._graph.invoke(initial_state)
+        final_state = self._graph.run(initial_state)
 
         return QueryResult(
             query=query,

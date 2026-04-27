@@ -1,7 +1,8 @@
 from domain.models import BookAgentOutput, RetrievedChunk
 from domain.ports import LLMPort, VectorStorePort
-from config import BOOK_AGENT_MODEL, TOP_K, BOOKS
+from config import BOOK_AGENT_MODEL, TOP_K
 from .state import HorrocruxesState
+from .utils import format_chunks
 
 _AGENT_SYSTEM = """You are a specialist analyst for the book "{book_title}". You receive retrieved passages and a user query.
 
@@ -17,21 +18,10 @@ Important principles:
 - If the query asks for a list (spells, events, characters), report every item you find across all passages.
 - Keep your answer focused and factual. No lengthy preamble."""
 
-def _format_chunks(chunks: list[RetrievedChunk]) -> str:
-    if not chunks:
-        return "No relevant passages found in this book."
-    parts = []
-    for i, c in enumerate(chunks, 1):
-        parts.append(
-            f"[{i}] Chapter: {c.chapter}\n{c.content}"
-        )
-    return "\n\n---\n\n".join(parts)
 
-
-def make_book_agent_node(book_id: int, llm: LLMPort, rag: VectorStorePort):
+def make_book_agent_node(book_id: int, book_meta: dict, llm: LLMPort, rag: VectorStorePort):
     """Factory: returns a LangGraph node function for one specific book."""
 
-    book_meta = BOOKS[book_id]
     book_title = book_meta["title"]
     short = book_meta["short"]
 
@@ -52,7 +42,7 @@ def make_book_agent_node(book_id: int, llm: LLMPort, rag: VectorStorePort):
                     seen_chapters.add(key)
                     chunks.append(c)
 
-        context_text = _format_chunks(chunks)
+        context_text = format_chunks(chunks)
         system_prompt = _AGENT_SYSTEM.format(book_title=book_title, short=short)
 
         user_prompt = (

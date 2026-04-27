@@ -1,8 +1,11 @@
-import os
+import logging
 import boto3
 
 from domain.ports import BookLoaderPort
-from config import BOOKS, S3_BUCKET, S3_PREFIX
+from domain.registry import BOOKS
+from config import S3_BUCKET, S3_PREFIX
+
+_logger = logging.getLogger(__name__)
 
 
 class S3BookLoaderAdapter(BookLoaderPort):
@@ -13,6 +16,6 @@ class S3BookLoaderAdapter(BookLoaderPort):
 
     def load(self, book_id: int) -> bytes:
         key = f"{S3_PREFIX}{BOOKS[book_id]['s3_file']}"
-        print(f"    s3://{S3_BUCKET}/{key}")
+        _logger.debug("Loading s3://%s/%s", S3_BUCKET, key)
         response = self._s3.get_object(Bucket=S3_BUCKET, Key=key)
         return response["Body"].read()

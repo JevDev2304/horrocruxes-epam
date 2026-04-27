@@ -1,7 +1,8 @@
 from domain.models import ExhaustiveListOutput, RetrievedChunk
 from domain.ports import LLMPort, VectorStorePort
-from config import BOOK_AGENT_MODEL, BOOKS
+from config import BOOK_AGENT_MODEL
 from .state import HorrocruxesState
+from .utils import format_chunks
 
 _EXTRACTOR_SYSTEM = """You are a specialist analyst for the book "{book_title}". You receive text passages and a query that requires complete enumeration.
 
@@ -17,17 +18,9 @@ Rules:
 - No preamble, no conclusion. Only the bullet list."""
 
 
-def _format_chunks(chunks: list[RetrievedChunk]) -> str:
-    parts = []
-    for i, c in enumerate(chunks, 1):
-        parts.append(f"[{i}] Chapter: {c.chapter}\n{c.content}")
-    return "\n\n---\n\n".join(parts)
-
-
-def make_list_extractor_node(book_id: int, llm: LLMPort, rag: VectorStorePort):
+def make_list_extractor_node(book_id: int, book_meta: dict, llm: LLMPort, rag: VectorStorePort):
     """Factory: returns a LangGraph node that does exhaustive enumeration for one book."""
 
-    book_meta = BOOKS[book_id]
     book_title = book_meta["title"]
     short = book_meta["short"]
 
@@ -50,7 +43,7 @@ def make_list_extractor_node(book_id: int, llm: LLMPort, rag: VectorStorePort):
         if not chunks:
             return {"exhaustive_lists": []}
 
-        context_text = _format_chunks(chunks)
+        context_text = format_chunks(chunks)
         system_prompt = _EXTRACTOR_SYSTEM.format(book_title=book_title, short=short)
         user_prompt = (
             f"Query: {state['query']}\n\n"

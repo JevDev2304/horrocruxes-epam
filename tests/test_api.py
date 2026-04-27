@@ -1,11 +1,11 @@
 """
-Smoke tests using a stub implementations of the ports — no real LLM or vector DB needed.
+Smoke tests using stub implementations of the ports — no real LLM or vector DB needed.
 """
 import pytest
 from fastapi.testclient import TestClient
 
-from domain.models import BookContext, RetrievedChunk, QueryResult
-from domain.ports import LLMPort, VectorStorePort, ContextStorePort, QueryHandlerPort
+from domain.models import BookContext, RetrievedChunk
+from domain.ports import LLMPort, VectorStorePort, ContextStorePort
 from adapters.api.fastapi_app import create_app
 
 
@@ -13,8 +13,8 @@ from adapters.api.fastapi_app import create_app
 
 class StubLLM(LLMPort):
     def chat(self, system, user, model=None, temperature=0.0) -> str:
-        if "Which book IDs" in user or "relevant_book_ids" in user.lower():
-            return "[1, 3]"
+        if "Return JSON" in user:
+            return '{"book_ids": [1], "rag_queries": ["stub query"], "exhaustive": false, "required_keyword": ""}'
         return f"Stub answer for: {user[:60]}"
 
 
@@ -26,6 +26,17 @@ class StubRAG(VectorStorePort):
                 book_title=f"Book {book_id}",
                 chapter="Chapter 1",
                 content=f"Stub passage about '{query}' from book {book_id}.",
+                score=0.9,
+            )
+        ]
+
+    def keyword_search(self, keywords, book_id, required_keyword="") -> list[RetrievedChunk]:
+        return [
+            RetrievedChunk(
+                book_id=book_id,
+                book_title=f"Book {book_id}",
+                chapter="Chapter 1",
+                content=f"Stub keyword passage from book {book_id}.",
                 score=0.9,
             )
         ]
@@ -51,16 +62,22 @@ class StubContextStore(ContextStorePort):
         return self.load_all()[book_id - 1]
 
 
+class StubGraph:
+    def run(self, initial_state: dict) -> dict:
+        return {
+            "final_answer": f"Stub answer for: {initial_state['query']}",
+            "relevant_book_ids": [1],
+            "citations": [],
+            "book_responses": [],
+        }
+
+
 # ── Tests ─────────────────────────────────────────────────────────────────────
 
 @pytest.fixture
 def client():
     from application.query_use_case import QueryUseCase
-    handler = QueryUseCase(
-        llm=StubLLM(),
-        rag=StubRAG(),
-        context_store=StubContextStore(),
-    )
+    handler = QueryUseCase(graph=StubGraph())
     app = create_app(handler)
     return TestClient(app)
 

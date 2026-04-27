@@ -12,8 +12,7 @@ load_dotenv()
 
 from adapters.llm.gemini_llm import GeminiLLMAdapter
 from adapters.rag.pinecone_rag import PineconeRAGAdapter
-from adapters.context.file_context import FileContextAdapter
-from application.query_use_case import QueryUseCase
+from bootstrap import create_query_handler
 
 QUERIES = [
     "What did Harry use to sneak around Hogwarts at night?",
@@ -33,8 +32,7 @@ def main():
 
     llm = GeminiLLMAdapter()
     rag = PineconeRAGAdapter()
-    ctx = FileContextAdapter()
-    handler = QueryUseCase(llm=llm, rag=rag, context_store=ctx)
+    handler = create_query_handler()
 
     print(SEP)
     print(f"TEST {n}/{len(QUERIES)}")
@@ -42,12 +40,12 @@ def main():
     print(SEP)
 
     if debug:
-        from config import BOOKS, TOP_K
-        import json as _json
-
-        # Show what orchestrator generates
+        from domain.registry import BOOKS
+        from config import TOP_K
         from adapters.context.file_context import FileContextAdapter as _FC
         from config import ORCHESTRATOR_MODEL
+        from application.agents.orchestrator_node import _ROUTING_SYSTEM
+        from application.agents.utils import parse_orchestrator_json
         _ctxs = _FC().load_all()
         _digest = "\n\n".join(
             f"Book {c.book_id} — {c.title} ({c.short}):\n"
@@ -57,36 +55,29 @@ def main():
         )
         _user_prompt = (
             f"User query: {query}\n\nBook contexts:\n{_digest}\n\n"
-            'Return JSON: {"book_ids": [...], "rag_queries": [...], "exhaustive": false, "keywords": []}'
+            'Return JSON: {"book_ids": [...], "rag_queries": [...], "exhaustive": false, "required_keyword": ""}'
         )
-        from agents.orchestrator_node import _ROUTING_SYSTEM
         _raw = llm.chat(system=_ROUTING_SYSTEM, user=_user_prompt, model=ORCHESTRATOR_MODEL)
         print("ORCHESTRATOR RAW OUTPUT:")
         print(_raw)
-        try:
-            _clean = _raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-            _parsed = _json.loads(_clean)
-            rag_queries = _parsed["rag_queries"]
-            exhaustive = _parsed.get("exhaustive", False)
-            keywords = _parsed.get("keywords", [])
-        except Exception:
-            rag_queries = [query]
-            exhaustive = False
-            keywords = []
+        _parsed = parse_orchestrator_json(_raw, fallback_query=query)
+        rag_queries = _parsed["rag_queries"]
+        exhaustive = _parsed["exhaustive"]
+        required_keyword = _parsed["required_keyword"]
         print(f"\nRAG QUERIES ({len(rag_queries)}):")
         for q in rag_queries:
             print(f"  - {q}")
         print(f"\nEXHAUSTIVE SEARCH: {exhaustive}")
-        if keywords:
-            print(f"KEYWORDS: {keywords}")
+        if required_keyword:
+            print(f"REQUIRED KEYWORD: {required_keyword}")
         print(SEP)
 
         print("\nDEBUG: CHUNKS FOR BOOK 3 (PoA)")
         seen = set()
         all_chunks = []
-        if exhaustive and keywords:
-            print(f"  Mode: keyword scan {keywords}")
-            all_chunks = rag.keyword_search(keywords=keywords, book_id=3)
+        if exhaustive and required_keyword:
+            print(f"  Mode: keyword scan, required_keyword='{required_keyword}'")
+            all_chunks = rag.keyword_search(keywords=rag_queries, book_id=3, required_keyword=required_keyword)
             print(f"Total unique chunks via keyword scan: {len(all_chunks)}")
         else:
             for q in rag_queries:

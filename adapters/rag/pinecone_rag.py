@@ -1,3 +1,4 @@
+import logging
 import os
 import time
 from typing import Any
@@ -8,6 +9,25 @@ from pinecone.exceptions import PineconeApiException
 from domain.models import RetrievedChunk
 from domain.ports import VectorStorePort
 from config import PINECONE_INDEX, PINECONE_NAMESPACE, TOP_K
+
+_logger = logging.getLogger(__name__)
+
+
+def _upsert_with_retry(index, namespace: str, records: list, max_attempts: int = 5) -> None:
+    for attempt in range(max_attempts):
+        try:
+            index.upsert_records(namespace, records)
+            return
+        except PineconeApiException as e:
+            if e.status == 429 and attempt < max_attempts - 1:
+                wait = 15 * (attempt + 1)
+                _logger.warning(
+                    "Pinecone rate limit — retrying in %ds (attempt %d/%d)",
+                    wait, attempt + 1, max_attempts,
+                )
+                time.sleep(wait)
+            else:
+                raise
 
 
 class PineconeRAGAdapter(VectorStorePort):
@@ -118,15 +138,4 @@ class PineconeRAGAdapter(VectorStorePort):
             }
             for doc in documents
         ]
-        # Retry up to 5 times on rate limit (429)
-        for attempt in range(5):
-            try:
-                self._index.upsert_records(self._namespace, records)
-                return
-            except PineconeApiException as e:
-                if e.status == 429 and attempt < 4:
-                    wait = 15 * (attempt + 1)
-                    print(f"    Rate limit — waiting {wait}s...")
-                    time.sleep(wait)
-                else:
-                    raise
+        _upsert_with_retry(self._index, self._namespace, records)

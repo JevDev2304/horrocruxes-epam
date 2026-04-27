@@ -1,6 +1,6 @@
 from domain.models import BookContext
 from domain.ports import ContextStorePort
-from config import BOOKS, KNOWLEDGE_BASE_DIR
+from domain.registry import BOOKS, KNOWLEDGE_BASE_DIR
 
 
 class FileContextAdapter(ContextStorePort):

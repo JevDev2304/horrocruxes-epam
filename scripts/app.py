@@ -6,10 +6,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import streamlit as st
-from adapters.llm.gemini_llm import GeminiLLMAdapter
-from adapters.rag.pinecone_rag import PineconeRAGAdapter
-from adapters.context.file_context import FileContextAdapter
-from application.query_use_case import QueryUseCase
+from bootstrap import create_query_handler
 
 st.set_page_config(page_title="Horrocruxes", page_icon="🧙", layout="centered")
 st.title("🧙 Horrocruxes")
@@ -17,11 +14,7 @@ st.caption("Ask anything about the Harry Potter saga")
 
 @st.cache_resource
 def get_handler():
-    return QueryUseCase(
-        llm=GeminiLLMAdapter(),
-        rag=PineconeRAGAdapter(),
-        context_store=FileContextAdapter(),
-    )
+    return create_query_handler()
 
 EXAMPLES = [
     "What did Harry use to sneak around Hogwarts at night?",

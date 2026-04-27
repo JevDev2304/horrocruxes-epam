@@ -1,7 +1,7 @@
-from langgraph.constants import Send
+from langgraph.types import Send
 
 from domain.ports import LLMPort
-from config import ORCHESTRATOR_MODEL, BOOKS
+from config import ORCHESTRATOR_MODEL
 from .state import HorrocruxesState
 
 _PATTERN_SYSTEM = """You are an expert in J.K. Rowling's writing style across the Harry Potter series.
@@ -21,7 +21,7 @@ Focus on SUBJECT + ACTION patterns. For example:
 Return ONLY the phrases, one per line, no explanation, no bullets, no numbering."""
 
 
-def make_pattern_generator_node(llm: LLMPort):
+def make_pattern_generator_node(llm: LLMPort, books: dict[int, dict]):
     """Factory: single node that generates per-book writing patterns for exhaustive queries."""
 
     def pattern_generator(state: HorrocruxesState) -> dict:
@@ -33,7 +33,7 @@ def make_pattern_generator_node(llm: LLMPort):
         patterns: dict[int, list[str]] = {}
 
         for book_id in state["relevant_book_ids"]:
-            book_title = BOOKS[book_id]["title"]
+            book_title = books[book_id]["title"]
 
             user_prompt = (
                 f"Query: {query}\n"

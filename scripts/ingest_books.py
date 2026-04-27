@@ -23,7 +23,8 @@ load_dotenv()
 
 from adapters.rag.pinecone_rag import PineconeRAGAdapter
 from adapters.storage.s3_book_loader import S3BookLoaderAdapter
-from config import BOOKS, CHUNK_SIZE, CHUNK_OVERLAP
+from domain.registry import BOOKS
+from config import CHUNK_SIZE, CHUNK_OVERLAP, INGEST_BATCH_SIZE
 
 
 def split_into_chapters(text: str) -> list[tuple[str, str]]:
@@ -115,12 +116,11 @@ def ingest_book(book_id: int, loader: S3BookLoaderAdapter, rag: PineconeRAGAdapt
     print(f"        {len(documents)} chunks generated")
 
     print(f"  [4/4] Uploading to Pinecone...")
-    batch_size = 96
-    total_batches = (len(documents) + batch_size - 1) // batch_size
+    total_batches = (len(documents) + INGEST_BATCH_SIZE - 1) // INGEST_BATCH_SIZE
 
-    for batch_num, i in enumerate(range(0, len(documents), batch_size), 1):
-        batch = documents[i : i + batch_size]
-        uploaded = min(i + batch_size, len(documents))
+    for batch_num, i in enumerate(range(0, len(documents), INGEST_BATCH_SIZE), 1):
+        batch = documents[i : i + INGEST_BATCH_SIZE]
+        uploaded = min(i + INGEST_BATCH_SIZE, len(documents))
 
         sys.stdout.write(f"\r        {progress_bar(uploaded, len(documents))}  batch {batch_num}/{total_batches}")
         sys.stdout.flush()

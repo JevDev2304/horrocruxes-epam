@@ -1,0 +1,12 @@
+[default.global.parameters]
+stack_name = "horrocruxes"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.deploy.parameters]
+capabilities       = "CAPABILITY_IAM"
+region             = "us-east-1"
+resolve_s3         = true
+confirm_changeset  = true

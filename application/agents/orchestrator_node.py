@@ -1,8 +1,7 @@
-import json
-
 from domain.ports import LLMPort, ContextStorePort
 from config import ORCHESTRATOR_MODEL
 from .state import HorrocruxesState
+from .utils import parse_orchestrator_json
 
 _ROUTING_SYSTEM = """You are the routing and retrieval planner for a Harry Potter RAG system. Given a user query, you must output: which books to search, what to search for, and whether exhaustive completeness is required.
 
@@ -64,25 +63,14 @@ def make_orchestrator_node(llm: LLMPort, context_store: ContextStorePort):
             model=ORCHESTRATOR_MODEL,
         )
 
-        try:
-            clean = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
-            parsed = json.loads(clean)
-            relevant_ids: list[int] = parsed["book_ids"]
-            rag_queries: list[str] = parsed["rag_queries"]
-            exhaustive: bool = bool(parsed.get("exhaustive", False))
-            required_keyword: str = parsed.get("required_keyword", "")
-        except (json.JSONDecodeError, KeyError):
-            relevant_ids = list(range(1, 8))
-            rag_queries = [state["query"]]
-            exhaustive = False
-            required_keyword = ""
+        result = parse_orchestrator_json(raw, fallback_query=state["query"])
 
         return {
             "book_contexts": contexts,
-            "relevant_book_ids": relevant_ids,
-            "rag_queries": rag_queries,
-            "exhaustive_search": exhaustive,
-            "required_keyword": required_keyword,
+            "relevant_book_ids": result["book_ids"],
+            "rag_queries": result["rag_queries"],
+            "exhaustive_search": result["exhaustive"],
+            "required_keyword": result["required_keyword"],
             "search_patterns": {},
             "book_responses": [],
             "exhaustive_lists": [],
