@@ -13,7 +13,20 @@ https://6ohlala5o7xwaslg6f2pwmy57y0vixjr.lambda-url.us-east-1.on.aws
 | Runtime | `python3.11` |
 | Timeout | 300s |
 | Memory | 512 MB |
-| Auth | `NONE` (Function URL pública) |
+| Auth | `NONE` a nivel AWS — autenticación por `X-API-Key` en la app |
+
+## Autenticación
+
+Todas las rutas excepto `/health` requieren el header `X-API-Key`:
+
+```bash
+curl -X POST https://6ohlala5o7xwaslg6f2pwmy57y0vixjr.lambda-url.us-east-1.on.aws/query \
+  -H "Content-Type: application/json" \
+  -H "X-API-Key: <API_KEY>" \
+  -d '{"query": "What are all of Voldemort'\''s Horcruxes?"}'
+```
+
+Sin el header → `401 Unauthorized`. La key está configurada como variable de entorno `API_KEY` en la función Lambda.
 
 ---
 
@@ -37,6 +50,7 @@ pip install -r requirements.txt \
 
 # 2. Copiar código fuente
 cp -r adapters application domain bootstrap.py config.py main.py knowledge_base .lambda-build/
+# Nota: agents/ ya no existe — los agentes están en application/agents/
 
 # 3. Crear ZIP
 cd .lambda-build && zip -r ../horrocruxes.zip . && cd ..
@@ -64,6 +78,7 @@ aws lambda update-function-configuration \
   --environment "Variables={
     GEMINI_API_KEY=...,
     PINECONE_API_KEY=...,
+    API_KEY=...,
     BOOK_AGENT_MODEL=gemini-2.5-flash,
     ORCHESTRATOR_MODEL=gemini-2.5-pro,
     S3_BUCKET=harry-potter-books-epam,
@@ -86,13 +101,18 @@ AWS Lambda Function URL  (auth: NONE)
 adapters/api/lambda_handler.py  ← Mangum traduce evento → ASGI
     │
     ▼
-adapters/api/fastapi_app.py     ← FastAPI maneja routing/validación
+adapters/api/fastapi_app.py     ← FastAPI maneja routing/validación + auth X-API-Key
     │
     ▼
 application/query_use_case.py   ← Lógica de negocio (GraphPort)
     │
     ▼
 application/agents/graph.py     ← LangGraph orquesta los nodos
+    ├─ orchestrator_node.py     ← Gemini 2.5 Pro: routing + modo
+    ├─ book_agent_node.py       ← Gemini 2.5 Flash × 7: RAG semántico
+    ├─ pattern_generator_node.py← Gemini 2.5 Pro: keywords exhaustivos
+    ├─ list_extractor_node.py   ← Gemini 2.5 Flash × 7: RAG exhaustivo
+    └─ consolidator_node.py     ← Gemini 2.5 Pro: síntesis final
 ```
 
 ---
