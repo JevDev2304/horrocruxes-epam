@@ -3,25 +3,6 @@
 Sistema multi-agente para responder preguntas complejas sobre los 7 libros de Harry Potter.
 Construido con **LangGraph + Gemini + Pinecone** bajo **arquitectura hexagonal**.
 
----
-
-## Tabla de contenidos
-
-1. [Planteamiento inicial](#planteamiento-inicial)
-2. [Cómo funciona el sistema](#cómo-funciona-el-sistema)
-3. [Cómo funciona el RAG en profundidad](#cómo-funciona-el-rag-en-profundidad)
-4. [Arquitectura](#arquitectura)
-5. [Estructura de archivos](#estructura-de-archivos)
-6. [Stack tecnológico](#stack-tecnológico)
-7. [Modos de búsqueda](#modos-de-búsqueda)
-8. [Variables de entorno](#variables-de-entorno)
-9. [Instalación y uso local](#instalación-y-uso-local)
-10. [API](#api)
-11. [Despliegue en AWS Lambda](#despliegue-en-aws-lambda)
-12. [Scripts de utilidad](#scripts-de-utilidad)
-13. [Resultados de los tests](#resultados-de-los-tests)
-
----
 
 ## Planteamiento inicial
 
@@ -253,10 +234,6 @@ for keyword in ["Wingardium Leviosa", "levitation spell", "wingardium"]:
         chunks.append(hit)
 ```
 
-Lógica de filtrado:
-- **`required_keyword`** (AND): el chunk **debe** contener literalmente esa palabra. Descarta falsos positivos semánticos — chunks sobre "Alohomora" que sean semánticamente parecidos a "levitación".
-- **`any(kw in text)`** (OR): basta con que aparezca una de las variantes generadas por el Pattern Generator.
-- **Dedup por `text[:80]`**: evita duplicados entre las múltiples búsquedas por keyword.
 
 ---
 
@@ -490,12 +467,6 @@ curl -X POST http://localhost:8000/query \
   -d '{"query": "What did Harry use to sneak around Hogwarts at night?"}'
 ```
 
-### Streamlit UI
-
-```bash
-STREAMLIT_BROWSER_GATHER_USAGE_STATS=false \
-streamlit run scripts/app.py --server.port 8501 --server.headless true
-```
 
 ---
 
@@ -545,100 +516,12 @@ adapters.api.lambda_handler.handler
 
 El `lambda_handler.py` usa **Mangum** para adaptar la app FastAPI al formato de AWS Lambda + API Gateway.
 
-### Consideraciones
 
-| Aspecto | Detalle |
-|---|---|
-| Runtime | Python 3.10+ |
-| Timeout | Configurar en **5 minutos** mínimo (modo exhaustivo puede tardar más) |
-| Memory | 512 MB recomendado |
-| Variables de entorno | `GOOGLE_API_KEY`, `PINECONE_API_KEY` (no incluir en el package) |
-| Archivos incluidos | Todo el proyecto + `knowledge_base/` (requerido por `FileContextAdapter`) |
-| Dependencias excluidas | `boto3` ya viene en el runtime de Lambda |
 
-### Package de despliegue
 
-```bash
-# Instalar dependencias en carpeta local
-pip install -r requirements.txt --target ./package
 
-# Copiar código fuente
-cp -r adapters agents application domain knowledge_base config.py main.py ./package/
 
-# Crear ZIP
-cd package && zip -r ../horrocruxes.zip . && cd ..
-```
 
-### Variables de entorno en Lambda
-
-Configurar en la consola de AWS Lambda o via SAM/CDK:
-
-```
-GOOGLE_API_KEY         = <tu key>
-PINECONE_API_KEY       = <tu key>
-BOOK_AGENT_MODEL       = gemini-2.5-flash-preview-04-17
-ORCHESTRATOR_MODEL     = gemini-2.5-pro-preview-03-25
-```
-
-### SAM template mínimo
-
-```yaml
-AWSTemplateFormatVersion: '2010-09-09'
-Transform: AWS::Serverless-2016-10-31
-
-Resources:
-  HorrocruxesFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      Handler: adapters.api.lambda_handler.handler
-      Runtime: python3.11
-      Timeout: 300
-      MemorySize: 512
-      Environment:
-        Variables:
-          GOOGLE_API_KEY: !Ref GoogleApiKey
-          PINECONE_API_KEY: !Ref PineconeApiKey
-          BOOK_AGENT_MODEL: gemini-2.5-flash-preview-04-17
-          ORCHESTRATOR_MODEL: gemini-2.5-pro-preview-03-25
-      Events:
-        Api:
-          Type: Api
-          Properties:
-            Path: /{proxy+}
-            Method: any
-```
-
----
-
-## Scripts de utilidad
-
-### Indexar libros en Pinecone
-
-```bash
-# Indexar un libro específico (1–7)
-python3 scripts/ingest_books.py --book-id 3
-
-# Re-indexar todos (borrar namespace primero)
-python3 -c "
-import os; from dotenv import load_dotenv; load_dotenv()
-from pinecone import Pinecone
-from config import PINECONE_INDEX, PINECONE_NAMESPACE
-pc = Pinecone(api_key=os.environ['PINECONE_API_KEY'])
-pc.Index(PINECONE_INDEX).delete(delete_all=True, namespace=PINECONE_NAMESPACE)
-print('Namespace borrado.')
-"
-for i in 1 2 3 4 5 6 7; do python3 scripts/ingest_books.py --book-id $i; done
-```
-
-### Correr los tests del hackathon
-
-```bash
-# Correr test N (1–5)
-python3 scripts/run_tests.py N
-
-# Con debug — muestra JSON del orchestrator y chunks recuperados
-python3 scripts/run_tests.py N --debug
-```
 
 ### Smoke tests (sin API keys)
 
@@ -652,7 +535,7 @@ pytest tests/test_api.py -v
 
 | # | Pregunta | Estado |
 |---|----------|--------|
-| 1 | Invisibility Cloak + Marauder's Map | ✅ |
+| 1 | Invisibility Cloak + Marauder's Map | ✅  Responde correctamente|
 | 2 | All of Voldemort's Horcruxes | ✅ Los 7 con discovery + destruction |
 | 3 | Snape vs Draco evolution | ✅ Análisis profundo multi-libro |
 | 4 | Hermione's spells in PoA + most used | ✅ Modo exhaustivo con Pattern Generator |
