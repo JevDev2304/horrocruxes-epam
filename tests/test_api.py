@@ -1,8 +1,11 @@
 """
 Smoke tests using stub implementations of the ports — no real LLM or vector DB needed.
 """
+import os
 import pytest
 from fastapi.testclient import TestClient
+
+os.environ.setdefault("API_KEY", "test-key")
 
 from domain.models import BookContext, RetrievedChunk
 from domain.ports import LLMPort, VectorStorePort, ContextStorePort
@@ -74,6 +77,9 @@ class StubGraph:
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 
+_AUTH = {"X-API-Key": "test-key"}
+
+
 @pytest.fixture
 def client():
     from application.query_use_case import QueryUseCase
@@ -88,8 +94,13 @@ def test_health(client):
     assert r.json()["status"] == "ok"
 
 
-def test_query_returns_answer(client):
+def test_unauthorized_rejected(client):
     r = client.post("/query", json={"query": "Who is Harry Potter?"})
+    assert r.status_code == 401
+
+
+def test_query_returns_answer(client):
+    r = client.post("/query", json={"query": "Who is Harry Potter?"}, headers=_AUTH)
     assert r.status_code == 200
     data = r.json()
     assert "answer" in data
@@ -98,5 +109,5 @@ def test_query_returns_answer(client):
 
 
 def test_empty_query_rejected(client):
-    r = client.post("/query", json={"query": "   "})
+    r = client.post("/query", json={"query": "   "}, headers=_AUTH)
     assert r.status_code == 400
