@@ -6,7 +6,7 @@ from dotenv import load_dotenv
 load_dotenv()
 
 import streamlit as st
-from bootstrap import create_query_handler
+from src.bootstrap import create_query_handler
 
 st.set_page_config(page_title="Horrocruxes", page_icon="🧙", layout="centered")
 st.title("🧙 Horrocruxes")

@@ -44,3 +44,9 @@ packaged-template.yaml
 
 # Claude Code
 .claude/
+
+# Additional build/output directories
+.aws-sam/
+.deepeval/
+reports/
+.claire/

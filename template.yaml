@@ -12,17 +12,21 @@ Parameters:
     Type: String
     NoEcho: true
     Description: Pinecone API key
+  LangfuseSecretKey:
+    Type: String
+    NoEcho: true
+    Description: Langfuse secret key
 
 # ── Defaults shared across all functions ──────────────────────────────────────
 Globals:
   Function:
-    Runtime: python3.10
+    Runtime: python3.11
     Timeout: 300          # 5 min — LLM + RAG calls can be slow
     MemorySize: 1024      # MB — langgraph + pinecone client needs headroom
     Environment:
       Variables:
-        BOOK_AGENT_MODEL:    gemini-2.5-flash
-        ORCHESTRATOR_MODEL:  gemini-2.5-pro
+        BOOK_AGENT_MODEL:    gemini-2.5-flash-lite
+        ORCHESTRATOR_MODEL:  gemini-2.5-flash
         S3_BUCKET:           harry-potter-books-epam
         S3_PREFIX:           ""
         PINECONE_INDEX:      harry-potter-books
@@ -35,12 +39,15 @@ Resources:
     Type: AWS::Serverless::Function
     Properties:
       CodeUri: .
-      Handler: adapters.api.lambda_handler.handler
+      Handler: src.adapters.api.lambda_handler.handler
       Description: HORROCRUXES multi-agent RAG — FastAPI via Mangum
       Environment:
         Variables:
-          GEMINI_API_KEY:   !Ref GeminiApiKey
-          PINECONE_API_KEY: !Ref PineconeApiKey
+          GEMINI_API_KEY:      !Ref GeminiApiKey
+          PINECONE_API_KEY:    !Ref PineconeApiKey
+          LANGFUSE_SECRET_KEY: !Ref LangfuseSecretKey
+          LANGFUSE_PUBLIC_KEY: pk-lf-ffa97484-d499-49e2-ba24-b1f2564ebbeb
+          LANGFUSE_HOST:       https://us.cloud.langfuse.com
       Policies:
         - S3ReadPolicy:
             BucketName: harry-potter-books-epam

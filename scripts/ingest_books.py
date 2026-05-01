@@ -21,10 +21,10 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 load_dotenv()
 
-from adapters.rag.pinecone_rag import PineconeRAGAdapter
-from adapters.storage.s3_book_loader import S3BookLoaderAdapter
-from domain.registry import BOOKS
-from config import CHUNK_SIZE, CHUNK_OVERLAP, INGEST_BATCH_SIZE
+from src.adapters.rag.pinecone_rag import PineconeRAGAdapter
+from src.adapters.storage.s3_book_loader import S3BookLoaderAdapter
+from src.domain.registry import BOOKS
+from src.config import CHUNK_SIZE, CHUNK_OVERLAP, INGEST_BATCH_SIZE
 
 
 def split_into_chapters(text: str) -> list[tuple[str, str]]:

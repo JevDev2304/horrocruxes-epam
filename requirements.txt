@@ -15,5 +15,8 @@ pydantic>=2.0.0
 # Lambda adapter
 mangum>=0.19.0
 
+# Observability
+langfuse>=3.0.0
+
 # Env
 python-dotenv>=1.0.0
